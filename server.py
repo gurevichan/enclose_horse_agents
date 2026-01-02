@@ -130,20 +130,29 @@ class LevelHandler(http.server.SimpleHTTPRequestHandler):
             body = self.read_body()
             grid_data = body.get("grid")
             num_barriers = body.get("numBarriers", 10)
+            max_actions = body.get("maxActions", 100)
+            stop_on_solution = body.get("stopOnSolution", True)
+            resume_state = body.get("resumeState")
             
             if not grid_data:
                 self.send_json({"error": "grid required"}, 400)
                 return
             
             from greedy_agent import solve_grid
-            stats = solve_grid(grid_data, num_barriers)
+            stats = solve_grid(grid_data, num_barriers, max_actions=max_actions, 
+                             stop_on_solution=stop_on_solution, resume_state=resume_state)
+            
+            actions = [list(a) for a in stats.actions]
             
             self.send_json({
-                "actions": [list(a) for a in stats.actions],
+                "actions": actions,
                 "steps": stats.steps,
                 "trapped": stats.trapped,
                 "enclosedSize": stats.enclosed_size,
-                "timedOut": stats.timed_out
+                "solutionsFound": stats.solutions_found,
+                "timedOut": stats.timed_out,
+                "searchExhausted": stats.search_exhausted,
+                "searchState": stats.search_state if stats.search_state else None
             })
         
         else:

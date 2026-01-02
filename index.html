@@ -347,6 +347,7 @@
       <div class="greedy-controls hidden" id="greedyControls">
         <button class="btn-secondary" onclick="stepGreedy()">Step</button>
         <button class="btn-secondary" onclick="autoPlayGreedy()">Auto Play</button>
+        <button class="btn-secondary hidden" onclick="findNextSolution()" id="findNextBtn">Find Next</button>
         <input type="range" id="speedSlider" value="300" min="50" max="1000" step="50">
         <span id="speedValue">300ms</span>
       </div>
@@ -447,12 +448,14 @@
     
     async function runGreedyAgent() {
       const numBarriers = parseInt(document.getElementById('numBarriers').value);
+      const speed = parseInt(document.getElementById('speedSlider').value);
+      const maxActions = Math.floor(30000 / speed);
       
       try {
         const res = await fetch(`${API_URL}/greedy/solve`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ grid, numBarriers })
+          body: JSON.stringify({ grid, numBarriers, maxActions })
         });
         const data = await res.json();
         
@@ -465,12 +468,16 @@
           trapped: data.trapped,
           timedOut: data.timedOut,
           enclosedSize: data.enclosedSize,
+          solutionsFound: data.solutionsFound || 0,
+          searchExhausted: data.searchExhausted || false,
+          searchState: data.searchState,
           numBarriers: numBarriers,
           barriersPlaced: 0
         };
         
         document.getElementById('runGreedyBtn').classList.add('hidden');
         document.getElementById('greedyControls').classList.remove('hidden');
+        document.getElementById('findNextBtn').classList.add('hidden');
         document.getElementById('hintText').textContent = `Step 0/${greedyState.actions.length}`;
         
         updatePathAndArea();
@@ -536,21 +543,90 @@
       const title = document.getElementById('gameOverTitle');
       const message = document.getElementById('gameOverMessage');
       
+      const solutionsText = greedyState.solutionsFound > 1 
+        ? ` (best of ${greedyState.solutionsFound} solutions)` 
+        : '';
+      
       if (greedyState.trapped) {
         banner.classList.remove('escaped');
         title.textContent = 'Greedy Agent Trapped Horse!';
-        message.textContent = `Territory: ${greedyState.enclosedSize} cells (${greedyState.barriersPlaced}/${greedyState.numBarriers} barriers)`;
+        message.textContent = `Territory: ${greedyState.enclosedSize} cells${solutionsText}`;
+        // Show "Find Next" only if search isn't exhausted and we have a saved state
+        if (!greedyState.searchExhausted && greedyState.searchState) {
+          document.getElementById('findNextBtn').classList.remove('hidden');
+        } else {
+          document.getElementById('findNextBtn').classList.add('hidden');
+        }
       } else if (greedyState.timedOut) {
         banner.classList.add('escaped');
         title.textContent = 'Agent Timed Out!';
-        message.textContent = `Stopped after 30 seconds (${greedyState.barriersPlaced}/${greedyState.numBarriers} barriers)`;
+        message.textContent = `No solution found in time limit`;
+        document.getElementById('findNextBtn').classList.add('hidden');
       } else {
         banner.classList.add('escaped');
         title.textContent = 'Horse Escaped!';
-        message.textContent = `Agent couldn't trap horse (${greedyState.barriersPlaced}/${greedyState.numBarriers} barriers)`;
+        message.textContent = `Agent couldn't trap horse`;
+        document.getElementById('findNextBtn').classList.add('hidden');
       }
       
       banner.classList.remove('hidden');
+    }
+    
+    async function findNextSolution() {
+      if (!greedyState) return;
+      
+      hideGameOver();
+      document.getElementById('findNextBtn').classList.add('hidden');
+      
+      const numBarriers = parseInt(document.getElementById('numBarriers').value);
+      const speed = parseInt(document.getElementById('speedSlider').value);
+      const maxActions = Math.floor(30000 / speed);
+      
+      try {
+        const res = await fetch(`${API_URL}/greedy/solve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            grid, 
+            numBarriers, 
+            maxActions, 
+            stopOnSolution: true,
+            resumeState: greedyState.searchState
+          })
+        });
+        const data = await res.json();
+        
+        if (data.searchExhausted || (!data.trapped && !data.searchState)) {
+          alert('Search exhausted - no more solutions');
+          return;
+        }
+        
+        const prevSolutions = greedyState.solutionsFound;
+        greedyState = {
+          originalGrid: grid.map(row => [...row]),
+          grid: grid.map(row => [...row]),
+          actions: data.actions,
+          currentStep: 0,
+          totalSteps: data.steps,
+          trapped: data.trapped,
+          timedOut: data.timedOut,
+          enclosedSize: data.enclosedSize,
+          solutionsFound: data.solutionsFound || 0,
+          searchExhausted: data.searchExhausted || false,
+          searchState: data.searchState,
+          numBarriers: numBarriers,
+          barriersPlaced: 0
+        };
+        
+        const newSolutions = greedyState.solutionsFound - prevSolutions;
+        document.getElementById('hintText').textContent = `Step 0/${greedyState.actions.length} (+${newSolutions} solution${newSolutions > 1 ? 's' : ''})`;
+        
+        updatePathAndArea();
+        renderGrid();
+        updateStatusDisplay();
+      } catch (e) {
+        alert('Failed to find next solution: ' + e.message);
+      }
     }
 
     function startGame() {
