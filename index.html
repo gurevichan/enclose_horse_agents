@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>enclose.horse</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body {
+      font-family: 'Courier New', monospace;
+      background: #4a7c59;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    header {
+      background: #2d2d2d;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    header h1 {
+      color: #e8e8e8;
+      font-size: 24px;
+      font-weight: normal;
+      letter-spacing: 2px;
+    }
+    
+    .mode-toggle {
+      display: flex;
+      gap: 0;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    
+    .mode-toggle button {
+      padding: 8px 16px;
+      border: none;
+      cursor: pointer;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+    
+    .mode-toggle button.active {
+      background: #5a8f6a;
+      color: #1a1a1a;
+    }
+    
+    .mode-toggle button:not(.active) {
+      background: #3d3d3d;
+      color: #aaa;
+    }
+    
+    main {
+      flex: 1;
+      display: flex;
+      gap: 20px;
+      padding: 20px;
+    }
+    
+    .editor-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    
+    .game-status {
+      background: #2d2d2d;
+      padding: 12px 24px;
+      border-radius: 4px;
+      margin-bottom: 15px;
+      display: flex;
+      gap: 30px;
+      color: #e8e8e8;
+    }
+    
+    .game-status .stat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    
+    .game-status .stat-label {
+      font-size: 11px;
+      color: #888;
+      text-transform: uppercase;
+    }
+    
+    .game-status .stat-value {
+      font-size: 24px;
+      font-weight: bold;
+    }
+    
+    .game-status .stat-value.score { color: #d4a843; }
+    .game-status .stat-value.barriers { color: #8b4a4a; }
+    .game-status .stat-value.escaped { color: #5a8f6a; }
+    .game-status .stat-value.trapped { color: #d4a843; }
+    
+    .grid-container {
+      background: #3d6b4a;
+      padding: 10px;
+      border-radius: 4px;
+      box-shadow: inset 0 0 20px rgba(0,0,0,0.3);
+    }
+    
+    .grid {
+      display: grid;
+      gap: 1px;
+      background: rgba(0,0,0,0.2);
+    }
+    
+    .cell {
+      width: 36px;
+      height: 36px;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.1s;
+    }
+    
+    .cell:hover { transform: scale(1.05); }
+    .cell.disabled { cursor: not-allowed; opacity: 0.7; }
+    .cell.disabled:hover { transform: none; }
+    
+    .cell.grass {
+      background: linear-gradient(135deg, #5a8f6a 0%, #4a7c59 50%, #3d6b4a 100%);
+      box-shadow: inset 0 -2px 4px rgba(0,0,0,0.2);
+    }
+    
+    .cell.water {
+      background: linear-gradient(135deg, #2d5a7b 0%, #1e4a6d 50%, #15405f 100%);
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.4), inset 0 2px 4px rgba(100,180,255,0.2);
+      border: 2px dashed rgba(100,150,200,0.4);
+    }
+    
+    .cell.water::before {
+      content: '~';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: rgba(100,180,255,0.4);
+      font-size: 18px;
+    }
+    
+    .cell.barrier {
+      background: linear-gradient(135deg, #a04040 0%, #8b3535 50%, #702a2a 100%);
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.5), 0 2px 4px rgba(0,0,0,0.3);
+      border: 2px solid #5a2020;
+    }
+    
+    .cell.horse {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .cell.horse::after {
+      content: '🐴';
+      font-size: 20px;
+      filter: brightness(1.2) saturate(0) brightness(2);
+    }
+    
+    .cell.path {
+      background: linear-gradient(135deg, #f0f0f0 0%, #e0e0e0 50%, #d0d0d0 100%);
+      box-shadow: inset 0 0 8px rgba(255,255,255,0.8), 0 0 4px rgba(255,255,255,0.5);
+    }
+    
+    .cell.enclosed {
+      background: linear-gradient(135deg, #d4a843 0%, #c4943a 50%, #b08530 100%);
+      box-shadow: inset 0 -2px 4px rgba(0,0,0,0.3), 0 0 6px rgba(212,168,67,0.5);
+    }
+    
+    .controls {
+      margin-top: 20px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    
+    button {
+      font-family: 'Courier New', monospace;
+      padding: 12px 24px;
+      font-size: 16px;
+      border: none;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: all 0.2s;
+    }
+    
+    .btn-primary { background: #2d2d2d; color: #e8e8e8; }
+    .btn-primary:hover { background: #3d3d3d; }
+    .btn-secondary { background: #5a8f6a; color: #1a1a1a; border: 2px solid #3d6b4a; }
+    .btn-secondary:hover { background: #6aa07a; }
+    .btn-danger { background: #8b4a4a; color: #e8e8e8; }
+    .btn-danger:hover { background: #9b5a5a; }
+    
+    .editor-controls { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; color: #e8e8e8; }
+    .editor-controls input[type="number"] { width: 60px; padding: 8px; font-size: 16px; font-family: 'Courier New', monospace; border: none; border-radius: 4px; text-align: center; }
+    .editor-controls input[type="range"] { width: 100px; }
+    
+    .saved-panel {
+      width: 300px;
+      background: #2d2d2d;
+      border-radius: 4px;
+      padding: 15px;
+      max-height: calc(100vh - 100px);
+      overflow-y: auto;
+    }
+    
+    .saved-panel h2 {
+      color: #e8e8e8;
+      font-size: 16px;
+      margin-bottom: 15px;
+      font-weight: normal;
+      letter-spacing: 1px;
+    }
+    
+    .saved-level {
+      background: #3d3d3d;
+      border-radius: 4px;
+      padding: 10px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    
+    .saved-level:hover { background: #4d4d4d; }
+    
+    .saved-level .mini-grid { display: grid; gap: 1px; margin-bottom: 8px; }
+    .saved-level .mini-cell { width: 8px; height: 8px; }
+    .saved-level .mini-cell.grass { background: #5a8f6a; }
+    .saved-level .mini-cell.water { background: #2d5a7b; }
+    .saved-level .mini-cell.barrier { background: #8b4a4a; }
+    .saved-level .mini-cell.horse { background: #fff; }
+    
+    .saved-level .level-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #aaa;
+      font-size: 12px;
+    }
+    
+    .saved-level .delete-btn {
+      background: #8b4a4a;
+      color: #fff;
+      border: none;
+      padding: 4px 8px;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 11px;
+    }
+    
+    .empty-state { color: #666; text-align: center; padding: 20px; font-size: 14px; }
+    
+    .hint { color: #c8c8c8; margin-top: 15px; font-size: 13px; }
+    
+    .greedy-controls {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-top: 15px;
+      background: #2d2d2d;
+      padding: 12px 20px;
+      border-radius: 4px;
+    }
+    
+    .greedy-controls input[type="range"] { width: 100px; }
+    .greedy-controls span { color: #aaa; font-size: 13px; min-width: 50px; }
+    
+    .game-over-banner {
+      background: #2d2d2d;
+      padding: 20px 40px;
+      border-radius: 8px;
+      text-align: center;
+      margin-top: 15px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    }
+    
+    .game-over-banner h2 { color: #d4a843; font-size: 24px; margin-bottom: 8px; }
+    .game-over-banner p { color: #e8e8e8; font-size: 16px; margin-bottom: 15px; }
+    .game-over-banner.escaped h2 { color: #5a8f6a; }
+    
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="mode-toggle">
+      <button id="editorModeBtn" class="active" onclick="setMode('editor')">Editor</button>
+      <button id="playModeBtn" onclick="setMode('play')">Play</button>
+      <button id="greedyModeBtn" onclick="setMode('greedy')">Greedy</button>
+    </div>
+    <h1>enclose.horse</h1>
+    <div style="width: 120px;"></div>
+  </header>
+  
+  <main>
+    <div class="editor-panel">
+      <div class="game-status" id="gameStatus">
+        <div class="stat">
+          <span class="stat-label">Score</span>
+          <span class="stat-value score" id="scoreValue">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Barriers</span>
+          <span class="stat-value barriers" id="barriersValue">10</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Status</span>
+          <span class="stat-value escaped" id="statusValue">—</span>
+        </div>
+      </div>
+      
+      <div class="editor-controls" id="editorControls">
+        <label>Size:</label>
+        <input type="number" id="gridSize" value="11" min="5" max="21" step="2">
+        <label>Water:</label>
+        <input type="range" id="waterDensity" value="30" min="0" max="70">
+        <span id="densityValue">30%</span>
+        <label>Barriers:</label>
+        <input type="number" id="numBarriers" value="10" min="1" max="30">
+      </div>
+      
+      <div class="grid-container">
+        <div class="grid" id="grid"></div>
+      </div>
+      
+      <div class="controls">
+        <button class="btn-primary" onclick="generateLevel()">New Level</button>
+        <button class="btn-secondary" onclick="saveLevel()" id="saveLevelBtn">Save Level</button>
+        <button class="btn-secondary" onclick="startGame()" id="startGameBtn">Start Game</button>
+        <button class="btn-secondary hidden" onclick="toggleShowPath()" id="showPathBtn">Show Path</button>
+        <button class="btn-secondary hidden" onclick="runGreedyAgent()" id="runGreedyBtn">Run Agent</button>
+        <button class="btn-primary" onclick="exportLevels()">Export</button>
+        <button class="btn-primary" onclick="document.getElementById('importFile').click()">Import</button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importLevels(event)">
+      </div>
+      
+      <div class="greedy-controls hidden" id="greedyControls">
+        <button class="btn-secondary" onclick="stepGreedy()">Step</button>
+        <button class="btn-secondary" onclick="autoPlayGreedy()">Auto Play</button>
+        <input type="range" id="speedSlider" value="300" min="50" max="1000" step="50">
+        <span id="speedValue">300ms</span>
+      </div>
+      
+      <p class="hint" id="hintText">Click cells to toggle grass/water</p>
+      
+      <div class="game-over-banner hidden" id="gameOverBanner">
+        <h2 id="gameOverTitle">Horse Trapped!</h2>
+        <p id="gameOverMessage">Score: 0</p>
+        <button class="btn-primary" onclick="hideGameOver()">Continue</button>
+      </div>
+    </div>
+    
+    <div class="saved-panel">
+      <h2>Saved Levels</h2>
+      <div id="savedLevels">
+        <div class="empty-state">No saved levels yet</div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const API_URL = '/api';
+    let grid = [];
+    let gridSize = 11;
+    let savedLevels = [];
+    let mode = 'editor';
+    let gameState = null;
+    let escapePath = [];
+    let enclosedArea = [];
+    let isEnclosed = false;
+    let showPathInPlay = false;
+    
+    let greedyState = null;
+    let greedyAutoPlay = null;
+
+    async function loadFromServer() {
+      try {
+        const res = await fetch(`${API_URL}/levels`);
+        savedLevels = await res.json();
+        renderSavedLevels();
+      } catch (e) {
+        savedLevels = JSON.parse(localStorage.getItem('encloseLevels') || '[]');
+        renderSavedLevels();
+      }
+    }
+
+    async function syncToServer() {
+      try {
+        await fetch(`${API_URL}/levels`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(savedLevels)
+        });
+      } catch (e) {
+        localStorage.setItem('encloseLevels', JSON.stringify(savedLevels));
+      }
+    }
+
+    function setMode(newMode) {
+      if (greedyAutoPlay) {
+        clearInterval(greedyAutoPlay);
+        greedyAutoPlay = null;
+      }
+      
+      mode = newMode;
+      document.getElementById('editorModeBtn').classList.toggle('active', mode === 'editor');
+      document.getElementById('playModeBtn').classList.toggle('active', mode === 'play');
+      document.getElementById('greedyModeBtn').classList.toggle('active', mode === 'greedy');
+      document.getElementById('editorControls').classList.toggle('hidden', mode !== 'editor');
+      updateButtonVisibility();
+      
+      if (mode === 'editor') {
+        if (gameState) {
+          grid = gameState.grid.map(row => row.map(cell => cell === 2 ? 0 : cell));
+          gameState = null;
+        }
+        if (greedyState) {
+          grid = greedyState.originalGrid.map(row => [...row]);
+          greedyState = null;
+        }
+        showPathInPlay = false;
+        updatePathAndArea();
+      }
+      
+      renderGrid();
+      updateStatusDisplay();
+    }
+
+    function toggleShowPath() {
+      showPathInPlay = !showPathInPlay;
+      document.getElementById('showPathBtn').textContent = showPathInPlay ? 'Hide Path' : 'Show Path';
+      if (showPathInPlay && gameState) {
+        updatePathAndArea();
+      }
+      renderGrid();
+    }
+    
+    async function runGreedyAgent() {
+      const numBarriers = parseInt(document.getElementById('numBarriers').value);
+      
+      try {
+        const res = await fetch(`${API_URL}/greedy/solve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ grid, numBarriers })
+        });
+        const data = await res.json();
+        
+        greedyState = {
+          originalGrid: grid.map(row => [...row]),
+          grid: grid.map(row => [...row]),
+          actions: data.actions,
+          currentStep: 0,
+          totalSteps: data.steps,
+          trapped: data.trapped,
+          enclosedSize: data.enclosedSize,
+          numBarriers: numBarriers,
+          barriersPlaced: 0
+        };
+        
+        document.getElementById('runGreedyBtn').classList.add('hidden');
+        document.getElementById('greedyControls').classList.remove('hidden');
+        document.getElementById('hintText').textContent = `Step 0/${greedyState.actions.length}`;
+        
+        updatePathAndArea();
+        renderGrid();
+        updateStatusDisplay();
+      } catch (e) {
+        alert('Failed to run greedy agent: ' + e.message);
+      }
+    }
+    
+    function stepGreedy() {
+      if (!greedyState || greedyState.currentStep >= greedyState.actions.length) return;
+      
+      const action = greedyState.actions[greedyState.currentStep];
+      const [actionType, x, y] = action;
+      
+      if (actionType === "place") {
+        greedyState.grid[y][x] = 2;
+        greedyState.barriersPlaced++;
+      } else if (actionType === "remove") {
+        greedyState.grid[y][x] = greedyState.originalGrid[y][x];
+        greedyState.barriersPlaced--;
+      }
+      
+      greedyState.currentStep++;
+      
+      const actionLabel = actionType === "place" ? "Place" : "Remove";
+      document.getElementById('hintText').textContent = `${actionLabel} (${x},${y}) - Step ${greedyState.currentStep}/${greedyState.actions.length}`;
+      
+      updatePathAndArea();
+      renderGrid();
+      updateStatusDisplay();
+      
+      if (greedyState.currentStep >= greedyState.actions.length) {
+        if (greedyAutoPlay) {
+          clearInterval(greedyAutoPlay);
+          greedyAutoPlay = null;
+        }
+        showGameOverGreedy();
+      }
+    }
+    
+    function autoPlayGreedy() {
+      if (greedyAutoPlay) {
+        clearInterval(greedyAutoPlay);
+        greedyAutoPlay = null;
+        return;
+      }
+      
+      const speed = parseInt(document.getElementById('speedSlider').value);
+      greedyAutoPlay = setInterval(() => {
+        if (!greedyState || greedyState.currentStep >= greedyState.actions.length) {
+          clearInterval(greedyAutoPlay);
+          greedyAutoPlay = null;
+          return;
+        }
+        stepGreedy();
+      }, speed);
+    }
+    
+    function showGameOverGreedy() {
+      const banner = document.getElementById('gameOverBanner');
+      const title = document.getElementById('gameOverTitle');
+      const message = document.getElementById('gameOverMessage');
+      
+      if (greedyState.trapped) {
+        banner.classList.remove('escaped');
+        title.textContent = 'Greedy Agent Trapped Horse!';
+        message.textContent = `Territory: ${greedyState.enclosedSize} cells in ${greedyState.totalSteps} steps`;
+      } else {
+        banner.classList.add('escaped');
+        title.textContent = 'Horse Escaped!';
+        message.textContent = `Agent used all ${greedyState.totalSteps} barriers`;
+      }
+      
+      banner.classList.remove('hidden');
+    }
+
+    function startGame() {
+      if (mode === 'play' && gameState && !gameState.done) {
+        if (!confirm('Reset current game?')) return;
+      }
+      
+      const numBarriers = parseInt(document.getElementById('numBarriers').value);
+      
+      gameState = {
+        grid: grid.map(row => [...row]),
+        barriersRemaining: numBarriers,
+        done: false,
+        canEscape: true,
+        territorySize: 0,
+        info: {}
+      };
+      
+      showPathInPlay = false;
+      document.getElementById('showPathBtn').textContent = 'Show Path';
+      updatePathAndArea();
+      gameState.canEscape = !isEnclosed;
+      setMode('play');
+    }
+
+    function placeBarrier(x, y) {
+      if (!gameState || gameState.done) return;
+      if (gameState.grid[y][x] !== 0) return;
+      
+      const center = Math.floor(gridSize / 2);
+      if (x === center && y === center) return;
+      
+      gameState.grid[y][x] = 2;
+      gameState.barriersRemaining--;
+      
+      updatePathAndArea();
+      gameState.canEscape = !isEnclosed;
+      gameState.territorySize = isEnclosed ? enclosedArea.length : 0;
+      
+      if (!gameState.canEscape) {
+        gameState.done = true;
+        gameState.info = { trapped: true };
+      } else if (gameState.barriersRemaining === 0) {
+        gameState.done = true;
+        gameState.info = { trapped: false };
+      }
+      
+      updateStatusDisplay();
+      renderGrid();
+      
+      if (gameState.done) {
+        showGameOver();
+      }
+    }
+
+    function showGameOver() {
+      const banner = document.getElementById('gameOverBanner');
+      const title = document.getElementById('gameOverTitle');
+      const message = document.getElementById('gameOverMessage');
+      
+      if (gameState.info?.trapped) {
+        banner.classList.remove('escaped');
+        title.textContent = 'Horse Trapped!';
+        message.textContent = `Territory: ${gameState.territorySize} cells`;
+      } else {
+        banner.classList.add('escaped');
+        title.textContent = 'Horse Escaped!';
+        message.textContent = 'The horse found a way out';
+      }
+      
+      banner.classList.remove('hidden');
+    }
+
+    function hideGameOver() {
+      document.getElementById('gameOverBanner').classList.add('hidden');
+    }
+
+    function updateStatusDisplay() {
+      const scoreEl = document.getElementById('scoreValue');
+      const barriersEl = document.getElementById('barriersValue');
+      const statusEl = document.getElementById('statusValue');
+      
+      if (mode === 'greedy' && greedyState) {
+        const done = greedyState.currentStep >= greedyState.actions.length;
+        scoreEl.textContent = done && greedyState.trapped ? greedyState.enclosedSize : (isEnclosed ? enclosedArea.length : 0);
+        barriersEl.textContent = `${greedyState.barriersPlaced}/${greedyState.numBarriers}`;
+        
+        if (done) {
+          statusEl.textContent = greedyState.trapped ? 'TRAPPED' : 'ESCAPED';
+          statusEl.className = greedyState.trapped ? 'stat-value trapped' : 'stat-value escaped';
+        } else {
+          statusEl.textContent = isEnclosed ? 'ENCLOSED' : 'SOLVING';
+          statusEl.className = isEnclosed ? 'stat-value trapped' : 'stat-value escaped';
+        }
+      } else if (mode === 'play' && gameState) {
+        scoreEl.textContent = gameState.territorySize || 0;
+        barriersEl.textContent = gameState.barriersRemaining;
+        
+        if (gameState.done) {
+          if (gameState.info?.trapped) {
+            statusEl.textContent = 'TRAPPED';
+            statusEl.className = 'stat-value trapped';
+          } else {
+            statusEl.textContent = 'ESCAPED';
+            statusEl.className = 'stat-value escaped';
+          }
+        } else {
+          statusEl.textContent = gameState.canEscape ? 'CAN ESCAPE' : 'TRAPPED';
+          statusEl.className = gameState.canEscape ? 'stat-value escaped' : 'stat-value trapped';
+        }
+      } else {
+        scoreEl.textContent = isEnclosed ? enclosedArea.length : 0;
+        barriersEl.textContent = document.getElementById('numBarriers').value;
+        statusEl.textContent = isEnclosed ? 'ENCLOSED' : 'OPEN';
+        statusEl.className = isEnclosed ? 'stat-value trapped' : 'stat-value escaped';
+      }
+    }
+
+    function findEscapePathAndArea() {
+      const size = gridSize;
+      const center = Math.floor(size / 2);
+      const start = [center, center];
+      const directions = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      
+      if (center === 0 || center === size - 1) {
+        return { path: [start], area: [], enclosed: false };
+      }
+      
+      const visited = new Set([`${center},${center}`]);
+      const parent = new Map();
+      const queue = [start];
+      let exitPoint = null;
+      
+      while (queue.length > 0) {
+        const [x, y] = queue.shift();
+        
+        for (const [dx, dy] of directions) {
+          const nx = x + dx, ny = y + dy;
+          const key = `${nx},${ny}`;
+          
+          if (nx < 0 || nx >= size || ny < 0 || ny >= size) continue;
+          const cellValue = mode === 'greedy' && greedyState ? greedyState.grid[ny]?.[nx] : (mode === 'play' && gameState ? gameState.grid[ny][nx] : grid[ny]?.[nx]);
+          if (cellValue !== 0 || visited.has(key)) continue;
+          
+          visited.add(key);
+          parent.set(key, [x, y]);
+          
+          if (nx === 0 || nx === size - 1 || ny === 0 || ny === size - 1) {
+            exitPoint = [nx, ny];
+            break;
+          }
+          
+          queue.push([nx, ny]);
+        }
+        if (exitPoint) break;
+      }
+      
+      if (exitPoint) {
+        const path = [exitPoint];
+        let current = exitPoint;
+        while (parent.has(`${current[0]},${current[1]}`)) {
+          current = parent.get(`${current[0]},${current[1]}`);
+          path.unshift(current);
+        }
+        return { path, area: [], enclosed: false };
+      }
+      
+      const area = Array.from(visited).map(k => k.split(',').map(Number));
+      return { path: [], area, enclosed: true };
+    }
+
+    function updatePathAndArea() {
+      const result = findEscapePathAndArea();
+      escapePath = result.path;
+      enclosedArea = result.area;
+      isEnclosed = result.enclosed;
+      updateStatusDisplay();
+    }
+
+    function generateLevel() {
+      gridSize = parseInt(document.getElementById('gridSize').value);
+      if (gridSize % 2 === 0) gridSize++;
+      const density = parseInt(document.getElementById('waterDensity').value) / 100;
+      const center = Math.floor(gridSize / 2);
+      
+      grid = [];
+      for (let y = 0; y < gridSize; y++) {
+        const row = [];
+        for (let x = 0; x < gridSize; x++) {
+          if (x === center && y === center) {
+            row.push(0);
+          } else {
+            row.push(Math.random() < density ? 1 : 0);
+          }
+        }
+        grid.push(row);
+      }
+      
+      gameState = null;
+      greedyState = null;
+      if (greedyAutoPlay) {
+        clearInterval(greedyAutoPlay);
+        greedyAutoPlay = null;
+      }
+      showPathInPlay = false;
+      hideGameOver();
+      updatePathAndArea();
+      updateButtonVisibility();
+      renderGrid();
+      updateStatusDisplay();
+    }
+    
+    function updateButtonVisibility() {
+      document.getElementById('runGreedyBtn').classList.toggle('hidden', mode !== 'greedy' || greedyState !== null);
+      document.getElementById('greedyControls').classList.toggle('hidden', mode !== 'greedy' || greedyState === null);
+      document.getElementById('showPathBtn').classList.toggle('hidden', mode !== 'play');
+      document.getElementById('startGameBtn').classList.toggle('hidden', mode === 'greedy');
+      document.getElementById('saveLevelBtn').classList.toggle('hidden', mode !== 'editor');
+      
+      if (mode === 'play') {
+        document.getElementById('startGameBtn').textContent = gameState ? 'Reset Game' : 'Start Game';
+      }
+      
+      const hints = {
+        'editor': 'Click cells to toggle grass/water',
+        'play': gameState ? 'Click grass cells to place barriers' : 'Click "Start Game" to play',
+        'greedy': greedyState ? `Step ${greedyState.currentStep}/${greedyState.actions.length}` : 'Click "Run Agent" to solve'
+      };
+      document.getElementById('hintText').textContent = hints[mode];
+    }
+
+    function renderGrid() {
+      const gridEl = document.getElementById('grid');
+      const currentGrid = mode === 'greedy' && greedyState ? greedyState.grid : (mode === 'play' && gameState ? gameState.grid : grid);
+      const size = currentGrid.length;
+      gridSize = size;
+      
+      gridEl.style.gridTemplateColumns = `repeat(${size}, 36px)`;
+      gridEl.innerHTML = '';
+      
+      const center = Math.floor(size / 2);
+      const pathSet = new Set(escapePath.map(([x, y]) => `${x},${y}`));
+      const areaSet = new Set(enclosedArea.map(([x, y]) => `${x},${y}`));
+      
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          const key = `${x},${y}`;
+          const cellValue = currentGrid[y][x];
+          const isOnPath = pathSet.has(key);
+          const isInArea = areaSet.has(key);
+          
+          if (x === center && y === center) {
+            if (mode === 'greedy' && greedyState) {
+              cell.classList.add(isEnclosed ? 'enclosed' : 'grass', 'horse');
+            } else if (mode === 'play' && gameState) {
+              cell.classList.add(gameState.canEscape ? 'grass' : 'enclosed', 'horse');
+            } else {
+              cell.classList.add(isEnclosed ? 'enclosed' : (isOnPath ? 'path' : 'grass'), 'horse');
+            }
+          } else if (cellValue === 2) {
+            cell.classList.add('barrier');
+          } else if (mode === 'greedy' && greedyState && isEnclosed && isInArea) {
+            cell.classList.add('enclosed');
+          } else if (mode === 'greedy' && greedyState && isOnPath) {
+            cell.classList.add('path');
+          } else if (mode === 'play' && (showPathInPlay || (gameState?.done && gameState?.info?.trapped)) && isEnclosed && isInArea) {
+            cell.classList.add('enclosed');
+          } else if (mode === 'play' && showPathInPlay && isOnPath) {
+            cell.classList.add('path');
+          } else if (mode === 'editor' && isEnclosed && isInArea) {
+            cell.classList.add('enclosed');
+          } else if (mode === 'editor' && isOnPath) {
+            cell.classList.add('path');
+          } else if (cellValue === 1) {
+            cell.classList.add('water');
+          } else {
+            cell.classList.add('grass');
+          }
+          
+          if (mode === 'greedy') {
+            cell.classList.add('disabled');
+          } else if (mode === 'play' && gameState) {
+            if (gameState.done || cellValue !== 0 || (x === center && y === center)) {
+              cell.classList.add('disabled');
+            } else {
+              cell.onclick = () => placeBarrier(x, y);
+            }
+          } else {
+            cell.onclick = () => toggleCell(x, y);
+          }
+          
+          gridEl.appendChild(cell);
+        }
+      }
+    }
+
+    function toggleCell(x, y) {
+      if (mode !== 'editor') return;
+      const center = Math.floor(gridSize / 2);
+      if (x === center && y === center) return;
+      
+      grid[y][x] = grid[y][x] === 0 ? 1 : 0;
+      updatePathAndArea();
+      renderGrid();
+    }
+
+    async function saveLevel() {
+      const level = {
+        id: Date.now(),
+        gridSize: gridSize,
+        grid: JSON.parse(JSON.stringify(grid)),
+        timestamp: new Date().toLocaleString()
+      };
+      
+      savedLevels.unshift(level);
+      await syncToServer();
+      renderSavedLevels();
+    }
+
+    function loadLevel(id) {
+      const level = savedLevels.find(l => l.id === id);
+      if (level) {
+        gridSize = level.gridSize;
+        grid = JSON.parse(JSON.stringify(level.grid));
+        document.getElementById('gridSize').value = gridSize;
+        gameState = null;
+        greedyState = null;
+        if (greedyAutoPlay) {
+          clearInterval(greedyAutoPlay);
+          greedyAutoPlay = null;
+        }
+        showPathInPlay = false;
+        hideGameOver();
+        updatePathAndArea();
+        updateButtonVisibility();
+        renderGrid();
+        updateStatusDisplay();
+      }
+    }
+
+    async function deleteLevel(id, e) {
+      e.stopPropagation();
+      savedLevels = savedLevels.filter(l => l.id !== id);
+      await syncToServer();
+      renderSavedLevels();
+    }
+
+    function exportLevels() {
+      if (savedLevels.length === 0) { alert('No levels to export'); return; }
+      const data = JSON.stringify(savedLevels, null, 2);
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `enclose_levels_${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function importLevels(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!Array.isArray(imported)) throw new Error('Invalid format');
+          savedLevels = [...imported, ...savedLevels];
+          await syncToServer();
+          renderSavedLevels();
+          alert(`Imported ${imported.length} level(s)`);
+        } catch (err) {
+          alert('Failed to import: invalid JSON format');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function renderSavedLevels() {
+      const container = document.getElementById('savedLevels');
+      
+      if (savedLevels.length === 0) {
+        container.innerHTML = '<div class="empty-state">No saved levels yet</div>';
+        return;
+      }
+      
+      container.innerHTML = savedLevels.map(level => {
+        const center = Math.floor(level.gridSize / 2);
+        const miniCells = level.grid.map((row, y) => 
+          row.map((cell, x) => {
+            let cls = cell === 1 ? 'water' : (cell === 2 ? 'barrier' : 'grass');
+            if (x === center && y === center) cls = 'horse';
+            return `<div class="mini-cell ${cls}"></div>`;
+          }).join('')
+        ).join('');
+        
+        return `
+          <div class="saved-level" onclick="loadLevel(${level.id})">
+            <div class="mini-grid" style="grid-template-columns: repeat(${level.gridSize}, 8px)">
+              ${miniCells}
+            </div>
+            <div class="level-info">
+              <span>${level.gridSize}x${level.gridSize} • ${level.timestamp}</span>
+              <button class="delete-btn" onclick="deleteLevel(${level.id}, event)">×</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('waterDensity').oninput = function() {
+      document.getElementById('densityValue').textContent = this.value + '%';
+    };
+    
+    document.getElementById('numBarriers').oninput = updateStatusDisplay;
+    
+    document.getElementById('speedSlider').oninput = function() {
+      document.getElementById('speedValue').textContent = this.value + 'ms';
+      if (greedyAutoPlay) {
+        clearInterval(greedyAutoPlay);
+        greedyAutoPlay = setInterval(() => {
+          if (!greedyState || greedyState.currentStep >= greedyState.actions.length) {
+            clearInterval(greedyAutoPlay);
+            greedyAutoPlay = null;
+            return;
+          }
+          stepGreedy();
+        }, parseInt(this.value));
+      }
+    };
+
+    generateLevel();
+    loadFromServer();
+  </script>
+</body>
+</html>
