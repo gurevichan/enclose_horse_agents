@@ -463,6 +463,7 @@
           currentStep: 0,
           totalSteps: data.steps,
           trapped: data.trapped,
+          timedOut: data.timedOut,
           enclosedSize: data.enclosedSize,
           numBarriers: numBarriers,
           barriersPlaced: 0
@@ -538,11 +539,15 @@
       if (greedyState.trapped) {
         banner.classList.remove('escaped');
         title.textContent = 'Greedy Agent Trapped Horse!';
-        message.textContent = `Territory: ${greedyState.enclosedSize} cells in ${greedyState.totalSteps} steps`;
+        message.textContent = `Territory: ${greedyState.enclosedSize} cells (${greedyState.barriersPlaced}/${greedyState.numBarriers} barriers)`;
+      } else if (greedyState.timedOut) {
+        banner.classList.add('escaped');
+        title.textContent = 'Agent Timed Out!';
+        message.textContent = `Stopped after 30 seconds (${greedyState.barriersPlaced}/${greedyState.numBarriers} barriers)`;
       } else {
         banner.classList.add('escaped');
         title.textContent = 'Horse Escaped!';
-        message.textContent = `Agent used all ${greedyState.totalSteps} barriers`;
+        message.textContent = `Agent couldn't trap horse (${greedyState.barriersPlaced}/${greedyState.numBarriers} barriers)`;
       }
       
       banner.classList.remove('hidden');

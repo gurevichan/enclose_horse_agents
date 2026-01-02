@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 import argparse
+import time
 from dataclasses import dataclass, field
 import numpy as np
 from env import HorseEnclosureEnv
 from utils import find_escape_path, can_escape, get_enclosed_size
 
+MAX_SOLVE_TIME = 30.0
 
 @dataclass
 class AgentStats:
     steps: int = 0
     enclosed_size: int = 0
     trapped: bool = False
+    timed_out: bool = False
     actions: list = field(default_factory=list)
 
 
@@ -78,13 +81,18 @@ class GreedyAgent:
         
         return max(candidates, key=min_dist_to_path)
     
-    def solve(self, render: bool = False, max_relocations: int = 50) -> AgentStats:
+    def solve(self, render: bool = False, max_relocations: int = 50, max_time: float = MAX_SOLVE_TIME) -> AgentStats:
         self.stats = AgentStats()
         seen_states: set[bytes] = set()
         relocations = 0
         recently_placed: set[tuple[int, int]] = set()
+        start_time = time.time()
         
         while True:
+            if time.time() - start_time > max_time:
+                self.stats.timed_out = True
+                break
+            
             state_hash = self.grid.tobytes()
             if state_hash in seen_states:
                 break

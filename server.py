@@ -142,7 +142,8 @@ class LevelHandler(http.server.SimpleHTTPRequestHandler):
                 "actions": [list(a) for a in stats.actions],
                 "steps": stats.steps,
                 "trapped": stats.trapped,
-                "enclosedSize": stats.enclosed_size
+                "enclosedSize": stats.enclosed_size,
+                "timedOut": stats.timed_out
             })
         
         else:
